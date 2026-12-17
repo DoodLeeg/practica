@@ -10,7 +10,6 @@ export const metadata: Metadata = {
 };
 
 const navigation = [
-  { href: "/", label: "Обзор" },
   { href: "/trips", label: "Командировки" },
   { href: "/reference", label: "Справочники" },
   { href: "/chat", label: "Чат с ассистентом" },
