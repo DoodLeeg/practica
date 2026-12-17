@@ -4,6 +4,24 @@
 моделью. Все данные веб-приложение получает и изменяет через собственный
 MCP-сервер на Python; сайт не обращается к базе напрямую.
 
+## Быстрый запуск
+
+Если проект уже настроен (есть `.venv`, `web\node_modules`, `mcp-server\.env`,
+`web\.env.local` и модель `qwen3:4b-instruct`), откройте PowerShell в корне
+проекта — папке, где лежат `README.md` и `start.ps1`, — и выполните:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+Скрипт проверит и при необходимости запустит Ollama, MCP-сервер на
+`127.0.0.1:8000` и сайт на `http://localhost:3000`, дождётся их готовности и
+откроет браузер. Если файлов `.env` нет, скрипт создаст их из шаблонов с общим
+токеном.
+
+Остановить проект: закройте окна «MCP-сервер» и «Next.js» (или нажмите в них
+`Ctrl+C`). Ollama можно оставить запущенной.
+
 ## Что умеет
 
 - заявка на командировку с расчётом суточных по ставке направления;
@@ -47,75 +65,189 @@ MCP-сервер на Python; сайт не обращается к базе н�
 └── JOURNAL.md             # журнал проверок ассистента
 ```
 
-## Запуск
+## Запуск с нуля
 
 Нужны Python 3.14, Node.js 24 и Ollama с моделью `qwen3:4b-instruct`.
+Все команды ниже выполняются в PowerShell **из корня проекта** — папки, в
+которой лежат `README.md` и `start.ps1`. Пути в командах относительные, поэтому
+проект можно переносить в другую папку без правки инструкции.
 
-### 1. Зависимости (один раз)
+### Шаг 0. Проверить окружение
 
 ```powershell
-cd "C:\Users\User\Documents\Проект по умолчанию"
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r mcp-server\requirements.txt
+# Python 3.14
+py -3.14 --version
 
-cd web
-npm.cmd install
-ollama pull qwen3:4b-instruct
+# Node.js 24 (в этой копии он установлен портативно)
+$env:PATH = "C:\Users\User\AppData\Local\node24;$env:PATH"
+node --version
+npm.cmd --version
+
+# Ollama
+ollama --version
 ```
 
-Если Node.js установлен портативно и его нет в PATH, используйте полный путь к
-`npm.cmd` и добавьте каталог Node в PATH:
+Пояснения:
+
+- если `py -3.14` не найден, установите Python 3.14 или замените `py -3.14`
+  на полный путь к `python.exe` нужной версии;
+- если Node.js уже установлен и `node --version` работает без первой строки,
+  добавлять путь не нужно; если Node лежит в другой папке, укажите её вместо
+  `C:\Users\User\AppData\Local\node24`;
+- если команда `ollama` не найдена, используйте полный путь
+  `& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"` вместо `ollama`.
+
+### Шаг 1. Python-окружение и зависимости сервера
+
+```powershell
+# Создать окружение (один раз; если папка .venv уже есть — пропустите)
+py -3.14 -m venv .venv
+
+# Установить зависимости MCP-сервера
+.\.venv\Scripts\python.exe -m pip install -r mcp-server\requirements.txt
+```
+
+Важно: везде запускайте Python через `.\.venv\Scripts\python.exe`, а не просто
+`python`. В Windows команда `python` может открывать Microsoft Store, а у
+системного Python нет нужных пакетов (`mcp`, `httpx2`, `python-dotenv`) — тогда
+появится ошибка `ModuleNotFoundError`.
+
+### Шаг 2. Зависимости сайта
 
 ```powershell
 $env:PATH = "C:\Users\User\AppData\Local\node24;$env:PATH"
+cd web
+npm.cmd install
+cd ..
 ```
 
-### 2. Переменные окружения
+`npm.cmd install` нужно запускать именно в папке `web` — там находится
+`package.json`.
+
+### Шаг 3. Ollama и модель
 
 ```powershell
-Copy-Item mcp-server\.env.example mcp-server\.env
-Copy-Item web\.env.example web\.env.local
+# Проверить, запущена ли Ollama и какие модели загружены
+try { (Invoke-RestMethod http://127.0.0.1:11434/api/tags -TimeoutSec 3).models.name } catch { "Ollama не запущена" }
 ```
 
-В `mcp-server/.env` задайте длинный случайный `MCP_TOKEN`. Тот же токен
-пропишите в `web/.env.local`. Сгенерировать токен:
+В списке должна быть модель `qwen3:4b-instruct`. Если Ollama не запущена,
+запустите приложение Ollama из меню «Пуск» или выполните:
 
 ```powershell
-python -c "import secrets; print(secrets.token_urlsafe(32))"
+Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" -ArgumentList "serve" -WindowStyle Hidden
 ```
 
-### 3. Запуск
+Если модели нет в списке, скачайте её:
+
+```powershell
+ollama pull qwen3:4b-instruct
+
+# если команда ollama не найдена:
+& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull qwen3:4b-instruct
+```
+
+Если Ollama уже работает (иконка в трее), не запускайте `ollama serve` второй
+раз: новый процесс завершится ошибкой «address already in use». Это нормально —
+сервис уже доступен, просто проверьте его командой выше.
+
+### Шаг 4. Файлы окружения с токеном
+
+Если в проекте уже есть `mcp-server\.env` и `web\.env.local` (как в этой
+рабочей копии), шаг можно пропустить. Для чистого клонирования выполните:
+
+```powershell
+# Сгенерировать токен и создать оба файла из шаблонов с одинаковым токеном
+$token = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+Copy-Item mcp-server\.env.example mcp-server\.env -Force
+Copy-Item web\.env.example web\.env.local -Force
+.\.venv\Scripts\python.exe -c "from pathlib import Path; t='$token'; [p.write_text(p.read_text(encoding='utf-8').replace('zamenite-na-svoj-dlinnyj-sluchajnyj-token', t), encoding='utf-8') for p in (Path('mcp-server/.env'), Path('web/.env.local'))]"
+```
+
+Проверить, что токены совпадают:
+
+```powershell
+Select-String -Path mcp-server\.env, web\.env.local -Pattern '^MCP_TOKEN='
+```
+
+Обе строки должны быть одинаковыми. Файлы `.env` и `.env.local` в git не
+попадают — не публикуйте их.
+
+### Шаг 5. Запуск
+
+**Способ 1 — одной командой (рекомендуется):**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Скрипт поднимет Ollama (если она не запущена), MCP-сервер на
-`127.0.0.1:8000` и Next.js на `localhost:3000`, затем откроет браузер.
+**Способ 2 — вручную, три отдельных окна PowerShell** (каждое открыть в корне
+проекта; не запускайте все команды подряд в одном окне):
 
-Вручную — три терминала:
+Окно 1 — Ollama (только если она ещё не запущена; проверка из шага 3):
 
 ```powershell
-# 1. Ollama
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" serve
+try {
+    Invoke-RestMethod http://127.0.0.1:11434/api/tags -TimeoutSec 2 | Out-Null
+    "Ollama уже работает"
+} catch {
+    Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" -ArgumentList "serve" -WindowStyle Hidden
+}
+```
 
-# 2. MCP-сервер
-cd "C:\Users\User\Documents\Проект по умолчанию"
+Окно 2 — MCP-сервер:
+
+```powershell
+$env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe mcp-server\server.py
+```
 
-# 3. Веб-приложение
-cd "C:\Users\User\Documents\Проект по умолчанию\web"
+В логе должно появиться `Uvicorn running on http://127.0.0.1:8000`. Окно не
+закрывайте.
+
+Окно 3 — сайт:
+
+```powershell
 $env:PATH = "C:\Users\User\AppData\Local\node24;$env:PATH"
+cd web
 npm.cmd run dev
 ```
 
-Проверка MCP-сервера:
+Дождитесь строки `Ready` и откройте в браузере `http://localhost:3000`. Окно не
+закрывайте. Если порт 3000 уже занят, Next.js сам выберет другой (например,
+3001) — смотрите адрес в его окне.
+
+### Шаг 6. Проверить, что всё работает
 
 ```powershell
+# Сайт должен ответить 200
+curl.exe -s -o NUL -w "web: %{http_code}\n" http://localhost:3000/
+
+# Приёмочные проверки MCP-сервера (сервер уже должен быть запущен)
+$env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe mcp-server\check.py
 ```
 
-Ожидаемый результат: `23 проверки, 0 ошибок`.
+Ожидается `web: 200` и `Итого: 23 успешно, 0 сбоев.`
+
+Страницы для проверки в браузере: `http://localhost:3000/`,
+`http://localhost:3000/trips`, `http://localhost:3000/trips/new`,
+`http://localhost:3000/reference`, `http://localhost:3000/chat`.
+
+## Частые ошибки
+
+| Что видно | Причина | Что делать |
+| --- | --- | --- |
+| `Не удается найти путь`, `cd : Cannot find path` | PowerShell открыт не в той папке или используется старая инструкция с путём `C:\Users\User\Documents\Проект по умолчанию` | Откройте PowerShell в актуальной папке проекта (где `README.md` и `start.ps1`) и выполняйте команды оттуда |
+| `python` открывает Microsoft Store или `ModuleNotFoundError: No module named 'mcp'` | Запущен системный Python вместо окружения `.venv` | Запускайте через `.\.venv\Scripts\python.exe ...`; если `.venv` нет — `py -3.14 -m venv .venv` и шаг 1 |
+| `npm.cmd : не распознано как имя командлета` или `node : не распознано` | Node.js не добавлен в PATH | Выполните `$env:PATH = "C:\Users\User\AppData\Local\node24;$env:PATH"` в этом же окне и повторите команду |
+| `'next' не является ...` или `Cannot find module 'next'` | Не установлены зависимости сайта или команда запущена не из папки `web` | `cd web`, затем `npm.cmd install`, затем `npm.cmd run dev` |
+| `Не задан MCP_TOKEN` или `RuntimeError` при старте сервера | Нет файла `mcp-server\.env` или в нём пустой токен | Выполните шаг 4 — создайте `.env` из шаблона с токеном |
+| Сайт пишет «MCP-сервер недоступен» или чат получает 401 | MCP-сервер не запущен или токены в `mcp-server\.env` и `web\.env.local` разные | Запустите MCP-сервер; сравните `MCP_TOKEN` (шаг 4), исправьте и перезапустите сервер и сайт |
+| `EADDRINUSE`, порт 3000 или 8000 уже занят | Сервис уже запущен или остался старый процесс | Если сайт уже открывается — ничего запускать не нужно. Иначе найдите процесс: `Get-NetTCPConnection -LocalPort 3000,8000 -State Listen` (столбец `OwningProcess`) и остановите: `Stop-Process -Id <PID> -Force` |
+| `bind: address already in use` при `ollama serve` | Ollama уже работает (иконка в трее) | Ничего не делайте: API уже доступен на `http://127.0.0.1:11434`, проверьте командой из шага 3 |
+| `model "qwen3:4b-instruct" not found` или ошибка модели в чате | Модель не скачана или Ollama не запущена | `ollama pull qwen3:4b-instruct` и проверьте API из шага 3 |
+| Ошибка курса валют в авансовом отчёте | Недоступен внешний сервис или интернет | Проверьте подключение к интернету; остальные функции приложения продолжат работать |
 
 ## Инструменты MCP
 
@@ -160,13 +292,23 @@ npm.cmd run dev
 
 ## Полезные команды
 
+Все команды — из корня проекта.
+
 ```powershell
-# сборка и линтер веб-приложения
+$env:PATH = "C:\Users\User\AppData\Local\node24;$env:PATH"
+
+# Линтер (можно запускать при работающем dev-сервере)
+cd web
+npm.cmd run lint
+cd ..
+
+# Сборка production-версии (перед сборкой остановите dev-сервер: Ctrl+C в его окне)
 cd web
 npm.cmd run build
-npm.cmd run lint
-
-# приёмочные проверки MCP
+npm.cmd run start
 cd ..
+
+# Приёмочные проверки MCP-сервера (MCP-сервер должен быть уже запущен)
+$env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe mcp-server\check.py
 ```
