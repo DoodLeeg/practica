@@ -26,7 +26,7 @@ export default function RootLayout({
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
             <Link href="/" className="text-base font-semibold tracking-tight">
-              Командировки
+              Главная
             </Link>
             <nav aria-label="Основная навигация" className="flex flex-wrap gap-1">
               {navigation.map((item) => (
