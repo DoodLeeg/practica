@@ -72,6 +72,24 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1
 которой лежат `README.md` и `start.ps1`. Пути в командах относительные, поэтому
 проект можно переносить в другую папку без правки инструкции.
 
+### Подготовка: скачать проект с GitHub
+
+Если проекта ещё нет на компьютере (нужен установленный Git):
+
+```powershell
+cd C:\Users\User\Documents
+git clone https://github.com/DoodLeeg/practica.git
+cd practica
+```
+
+Если Git не установлен, скачайте на GitHub кнопкой **Code → Download ZIP**,
+распакуйте архив и откройте PowerShell в получившейся папке.
+
+После клонирования в папке нет `.venv`, `web\node_modules`, `.env` и
+`trips.db` — они создаются шагами 1–4 ниже. Модель Ollama тоже хранится не в
+проекте, а в `C:\Users\User\.ollama\models`; на новом компьютере её нужно
+скачать командой из шага 3.
+
 ### Шаг 0. Проверить окружение
 
 ```powershell
